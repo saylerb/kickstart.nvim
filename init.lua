@@ -962,9 +962,17 @@ require('lazy').setup({
             return util.root_pattern('.terraform', '.git')(fname) or util.path.dirname(fname)
           end,
         },
+        rust_analyzer = {
+          settings = {
+            ['rust-analyzer'] = {
+              cargo = { allFeatures = true },
+              checkOnSave = { command = 'clippy' },
+              procMacro = { enable = true },
+            },
+          },
+        },
         --
         -- pyright = {},
-        -- rust_analyzer = {},
         -- ... etc. See `:help lspconfig-all` for a list of all the pre-configured LSPs
         --
         -- Some languages (like typescript) have entire language plugins that can be useful:
@@ -1070,6 +1078,7 @@ require('lazy').setup({
         typescriptreact = { 'prettierd', 'prettier', stop_after_first = true },
         json = { 'prettierd', 'prettier', stop_after_first = true },
         jsonc = { 'prettierd', 'prettier', stop_after_first = true },
+        rust = { 'rustfmt', lsp_format = 'fallback' },
         terraform = { 'terraform_fmt' },
         -- Conform can also run multiple formatters sequentially
         -- python = { "isort", "black" },
@@ -1263,6 +1272,7 @@ require('lazy').setup({
         'markdown',
         'markdown_inline',
         'query',
+        'rust',
         'terraform',
         'tsx',
         'typescript',
@@ -1290,6 +1300,7 @@ require('lazy').setup({
         'lua',
         'markdown',
         'query',
+        'rust',
         'terraform',
         'typescript',
         'typescriptreact',
@@ -1309,8 +1320,10 @@ require('lazy').setup({
         group = group,
         pattern = filetypes,
         callback = function(event)
-          vim.treesitter.start(event.buf)
-          if not disable_ts_indent[event.match] then
+          -- Parser may not be installed yet on first launch; treesitter.install
+          -- runs async, so swallow the error rather than failing the autocmd.
+          local ok = pcall(vim.treesitter.start, event.buf)
+          if ok and not disable_ts_indent[event.match] then
             vim.bo[event.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
           end
         end,
@@ -1333,7 +1346,7 @@ require('lazy').setup({
   --  Here are some example plugins that I've included in the Kickstart repository.
   --  Uncomment any of the lines below to enable them (you will need to restart nvim).
   --
-  -- require 'kickstart.plugins.debug',
+  require 'kickstart.plugins.debug',
   -- require 'kickstart.plugins.indent_line',
   -- require 'kickstart.plugins.lint',
   -- require 'kickstart.plugins.autopairs',
