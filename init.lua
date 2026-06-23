@@ -1280,6 +1280,8 @@ require('lazy').setup({
         'vimdoc',
       }
 
+      -- TODO: Restore automatic parser installs by checking all runtime parser sources
+      -- first, then calling treesitter.install only for parsers that are truly missing.
       vim.api.nvim_create_user_command('TSInstallConfigured', function()
         treesitter.install(parsers, { summary = true })
       end, { desc = 'Install configured Tree-sitter parsers' })
