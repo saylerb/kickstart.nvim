@@ -1280,10 +1280,9 @@ require('lazy').setup({
         'vimdoc',
       }
 
-      -- stay with the default install_dir but make sure the parsers we care about exist
-      vim.schedule(function()
-        treesitter.install(parsers, { summary = false })
-      end)
+      vim.api.nvim_create_user_command('TSInstallConfigured', function()
+        treesitter.install(parsers, { summary = true })
+      end, { desc = 'Install configured Tree-sitter parsers' })
 
       -- turn on highlighting/indent for our common filetypes using core Neovim APIs
       local filetypes = {
