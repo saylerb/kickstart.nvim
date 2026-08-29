@@ -972,7 +972,7 @@ require('lazy').setup({
           },
         },
         --
-        -- pyright = {},
+        pyright = {},
         -- ... etc. See `:help lspconfig-all` for a list of all the pre-configured LSPs
         --
         -- Some languages (like typescript) have entire language plugins that can be useful:
@@ -1015,6 +1015,7 @@ require('lazy').setup({
       vim.list_extend(ensure_installed, {
         'stylua', -- Used to format Lua code
         'bashls',
+        'pyright',
         'gopls',
         'prettierd',
         'terraformls',
@@ -1270,6 +1271,7 @@ require('lazy').setup({
         'lua',
         'luadoc',
         'markdown',
+        'python',
         'markdown_inline',
         'query',
         'rust',
@@ -1300,6 +1302,7 @@ require('lazy').setup({
         'json',
         'lua',
         'markdown',
+        'python',
         'query',
         'rust',
         'terraform',
