@@ -1039,6 +1039,14 @@ require('lazy').setup({
       })
       require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
+      -- terraform-ls emits malformed semantic tokens (negative column deltas) inside
+      -- heredocs with interpolation + line continuations, which hangs Neovim 0.12.
+      vim.lsp.config('terraformls', {
+        on_init = function(client)
+          client.server_capabilities.semanticTokensProvider = nil
+        end,
+      })
+
       require('mason-lspconfig').setup {
         ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
         automatic_installation = false,
