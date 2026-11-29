@@ -273,6 +273,21 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+-- [[ Ensure node is on PATH ]]
+-- nvm is loaded with `--no-use`, so outside of node projects `node` isn't available.
+-- Node-based LSPs installed by Mason (pyright, bashls, ts_ls, ...) need it, so fall back
+-- to the newest nvm-installed version.
+if vim.fn.executable 'node' == 0 then
+  local nvm_dir = vim.env.NVM_DIR or (vim.env.HOME .. '/.nvm')
+  local versions = vim.fn.glob(nvm_dir .. '/versions/node/*', false, true)
+  table.sort(versions, function(a, b)
+    return vim.version.lt(vim.fn.fnamemodify(a, ':t'), vim.fn.fnamemodify(b, ':t'))
+  end)
+  if #versions > 0 then
+    vim.env.PATH = versions[#versions] .. '/bin:' .. vim.env.PATH
+  end
+end
+
 -- [[ Install `lazy.nvim` plugin manager ]]
 --    See `:help lazy.nvim.txt` or https://github.com/folke/lazy.nvim for more info
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
