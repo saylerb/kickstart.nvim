@@ -332,44 +332,41 @@ require('lazy').setup({
   {
     'ThePrimeagen/refactoring.nvim',
     dependencies = {
-      'nvim-lua/plenary.nvim',
+      -- required on Neovim 0.12 (0.13+ ships vim.async)
+      'lewis6991/async.nvim',
       { 'nvim-treesitter/nvim-treesitter', branch = 'main' },
-      { 'nvim-telescope/telescope.nvim', optional = true },
     },
     config = function()
       local refactoring = require 'refactoring'
 
-      refactoring.setup {
-        prompt_func_return_type = { go = true }, -- ask for return types in Go
-        prompt_func_param_type = { go = true }, -- ask for param types in Go
-        show_success_message = true,
-      }
+      refactoring.setup { show_success_message = true }
 
       local function map(mode, lhs, rhs, opts)
         vim.keymap.set(mode, lhs, rhs, opts)
       end
 
-      -- direct refactors in visual mode
-      map({ 'x' }, '<leader>re', function()
-        return refactoring.refactor 'Extract Function'
+      -- These are operators: in visual mode they act on the selection,
+      -- in normal mode they wait for a motion/textobject (e.g. `<leader>reip`).
+      map({ 'n', 'x' }, '<leader>re', function()
+        return refactoring.extract_func()
       end, { desc = '[r]efactor: [e]xtract function', expr = true })
 
-      map({ 'x' }, '<leader>rv', function()
-        return refactoring.refactor 'Extract Variable'
+      map({ 'n', 'x' }, '<leader>rv', function()
+        return refactoring.extract_var()
       end, { desc = '[r]efactor: extract [v]ariable', expr = true })
 
       map({ 'n', 'x' }, '<leader>ri', function()
-        return refactoring.refactor 'Inline Variable'
+        return refactoring.inline_var()
       end, { desc = '[r]efactor: [i]nline variable', expr = true })
 
-      -- optional Telescope picker if it is installed
-      local ok, telescope = pcall(require, 'telescope')
-      if ok then
-        telescope.load_extension 'refactoring'
-        map({ 'n', 'v' }, '<leader>rr', function()
-          telescope.extensions.refactoring.refactors()
-        end, { desc = '[r]efactor: [r]un via Telescope' })
-      end
+      map({ 'n', 'x' }, '<leader>rI', function()
+        return refactoring.inline_func()
+      end, { desc = '[r]efactor: [I]nline function', expr = true })
+
+      -- replaces the old Telescope picker; uses vim.ui.select (Telescope ui-select if configured)
+      map({ 'n', 'x' }, '<leader>rr', function()
+        return refactoring.select_refactor()
+      end, { desc = '[r]efactor: select [r]efactor' })
     end,
   },
   {
@@ -378,13 +375,8 @@ require('lazy').setup({
       'nvim-neotest/nvim-nio',
       'nvim-lua/plenary.nvim',
       'antoinemadec/FixCursorHold.nvim',
-      {
-        'nvim-treesitter/nvim-treesitter',
-        branch = 'main',
-        build = function()
-          vim.cmd ':TSUpdate go'
-        end,
-      },
+      'nvim-treesitter/nvim-treesitter',
+      'nvim-neotest/neotest-python',
       {
         'fredrikaverpil/neotest-golang',
         version = '*',
@@ -400,6 +392,10 @@ require('lazy').setup({
       require('neotest').setup {
         adapters = {
           require 'neotest-golang'(config), -- Registration
+          require 'neotest-python' {
+            runner = 'pytest',
+            dap = { justMyCode = false },
+          },
         },
       }
     end,
@@ -907,8 +903,6 @@ require('lazy').setup({
       --  - capabilities (table): Override fields in capabilities. Can be used to disable certain LSP features.
       --  - settings (table): Override the default settings passed when initializing the server.
       --        For example, to see the options for `lua_ls`, you could go to: https://luals.github.io/wiki/settings/
-      local util = require 'lspconfig.util'
-
       local servers = {
         bashls = {},
         clangd = {},
@@ -972,11 +966,7 @@ require('lazy').setup({
           },
           single_file_support = false,
         },
-        terraformls = {
-          root_dir = function(fname)
-            return util.root_pattern('.terraform', '.git')(fname) or util.path.dirname(fname)
-          end,
-        },
+        terraformls = {}, -- lspconfig default root_markers = { '.terraform', '.git' }
         rust_analyzer = {
           settings = {
             ['rust-analyzer'] = {
@@ -986,8 +976,36 @@ require('lazy').setup({
             },
           },
         },
+        basedpyright = {
+          settings = {
+            basedpyright = {
+              disableOrganizeImports = true, -- ruff handles imports
+              analysis = {
+                typeCheckingMode = 'standard', -- 'recommended'/'strict' are noisy on existing codebases
+                autoImportCompletions = true,
+                diagnosticMode = 'openFilesOnly',
+                inlayHints = {
+                  callArgumentNames = true,
+                  variableTypes = true,
+                  functionReturnTypes = true,
+                },
+              },
+            },
+          },
+          -- Use the project's uv-managed .venv interpreter when present
+          before_init = function(_, config)
+            local venv = config.root_dir and (config.root_dir .. '/.venv/bin/python')
+            if venv and vim.uv.fs_stat(venv) then
+              config.settings.python = vim.tbl_deep_extend('force', config.settings.python or {}, { pythonPath = venv })
+            end
+          end,
+        },
+        ruff = {
+          on_attach = function(client)
+            client.server_capabilities.hoverProvider = false -- defer hover to basedpyright
+          end,
+        },
         --
-        pyright = {},
         -- ... etc. See `:help lspconfig-all` for a list of all the pre-configured LSPs
         --
         -- Some languages (like typescript) have entire language plugins that can be useful:
@@ -1029,8 +1047,8 @@ require('lazy').setup({
       local ensure_installed = vim.tbl_keys(servers or {})
       vim.list_extend(ensure_installed, {
         'stylua', -- Used to format Lua code
+        'debugpy', -- Python debug adapter (used by nvim-dap-python)
         'bashls',
-        'pyright',
         'gopls',
         'prettierd',
         'terraformls',
@@ -1047,19 +1065,17 @@ require('lazy').setup({
         end,
       })
 
+      -- mason-lspconfig v2 ignores `handlers` and calls vim.lsp.enable() on installed
+      -- servers, so per-server settings must be registered via vim.lsp.config().
+      -- These merge on top of nvim-lspconfig's defaults in its lsp/<name>.lua files.
+      vim.lsp.config('*', { capabilities = capabilities })
+      for server_name, server in pairs(servers) do
+        vim.lsp.config(server_name, server)
+      end
+
       require('mason-lspconfig').setup {
         ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
-        automatic_installation = false,
-        handlers = {
-          function(server_name)
-            local server = servers[server_name] or {}
-            -- This handles overriding only values explicitly passed
-            -- by the server configuration above. Useful when disabling
-            -- certain features of an LSP (for example, turning off formatting for ts_ls)
-            server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-            require('lspconfig')[server_name].setup(server)
-          end,
-        },
+        automatic_enable = true,
       }
     end,
   },
@@ -1104,8 +1120,7 @@ require('lazy').setup({
         jsonc = { 'prettierd', 'prettier', stop_after_first = true },
         rust = { 'rustfmt', lsp_format = 'fallback' },
         terraform = { 'terraform_fmt' },
-        -- Conform can also run multiple formatters sequentially
-        -- python = { "isort", "black" },
+        python = { 'ruff_fix', 'ruff_format', 'ruff_organize_imports' },
         --
         -- You can use 'stop_after_first' to run the first available formatter from the list
         -- javascript = { "prettierd", "prettier", stop_after_first = true },
@@ -1294,8 +1309,8 @@ require('lazy').setup({
         'lua',
         'luadoc',
         'markdown',
-        'python',
         'markdown_inline',
+        'python',
         'query',
         'rust',
         'terraform',

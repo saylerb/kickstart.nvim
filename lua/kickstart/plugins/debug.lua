@@ -23,6 +23,7 @@ return {
 
     -- Add your own debuggers here
     'leoluz/nvim-dap-go',
+    'mfussenegger/nvim-dap-python',
   },
   keys = {
     -- Basic debugging keymaps, feel free to change to your liking!
@@ -88,7 +89,12 @@ return {
 
       -- You can provide additional configuration to the handlers,
       -- see mason-nvim-dap README for more information
-      handlers = {},
+      handlers = {
+        function(config)
+          require('mason-nvim-dap').default_setup(config)
+        end,
+        python = function() end, -- configured by nvim-dap-python below
+      },
 
       -- You'll need to check that you have the required things installed
       -- online, please don't ask me how to install them :)
@@ -96,6 +102,7 @@ return {
         -- Update this to ensure that you have the debuggers for the langs you want
         'delve',
         'codelldb',
+        'python', -- debugpy
       },
     }
 
@@ -147,6 +154,11 @@ return {
     }
 
     -- Rust uses codelldb, installed via mason-nvim-dap above.
+    -- debugpy runs from Mason's own venv; the debuggee runs with the project's
+    -- .venv / $VIRTUAL_ENV interpreter (auto-detected by dap-python).
+    require('dap-python').setup(vim.fn.stdpath 'data' .. '/mason/packages/debugpy/venv/bin/python')
+    require('dap-python').test_runner = 'pytest'
+
     dap.adapters.codelldb = {
       type = 'server',
       port = '${port}',
